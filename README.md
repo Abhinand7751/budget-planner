@@ -1,9 +1,12 @@
 # Monthly budget planner
-Frontend: HTML/JS (static/index.html). Backend: Flask (app.py). Database: SQLite (budget.db, created on first run).
+Frontend: HTML/JS (docs/index.html). Backend: Flask (app.py). Database: SQLite (budget.db, created on first run).
+
+**Try it online:** https://abhinand7751.github.io/budget-planner/
+(the online version saves data only in your own browser)
 
 ## Run in VS Code
 1. Install Python 3 and the VS Code "Python" extension.
-2. Unzip, then File > Open Folder > budget-planner.
+2. Download or clone this repository, then File > Open Folder > budget-planner.
 3. Open Terminal > New Terminal and run:
 
    Windows:

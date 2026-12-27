@@ -3,7 +3,7 @@ from contextlib import closing
 from pathlib import Path
 from flask import Flask, jsonify, request
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder="docs")
 DB = Path(__file__).with_name("budget.db")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS months(month TEXT PRIMARY KEY, income REAL NOT NULL);
