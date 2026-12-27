@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Monthly budget planner</title>
+<meta name="claude:search" content="A monthly budget planner and expense tracker in rupees. Enter income, assign it to categories, log spending, apply a 50/30/20 split and work out savings goals. A coloured bar shows where the month's money goes.">
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef4f1;--card:#fff;--ink:#172447;--mute:#5b6783;--line:#cddbd5;--need:#3457c9;--want:#e8930c;--save:#14855f;--bad:#c02f45;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101729;--card:#19223a;--ink:#e8eefc;--mute:#9ba8c6;--line:#2e3a5a;--need:#7d9bff;--want:#ffb341;--save:#45c99a;--bad:#ff7a8c;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101729;--card:#19223a;--ink:#e8eefc;--mute:#9ba8c6;--line:#2e3a5a;--need:#7d9bff;--want:#ffb341;--save:#45c99a;--bad:#ff7a8c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Anek Latin',system-ui,sans-serif}
+main{max-width:46rem;margin:auto;padding:1.2rem 1rem 3rem}
+h1{font-size:1.5rem;margin:0}h2{font-size:1.15rem;margin:0 0 .7rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-top:1rem}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.4rem .55rem;min-width:0;width:100%}
+button{cursor:pointer;width:auto;font-weight:500}.main{background:var(--ink);color:var(--card)}
+:focus-visible{outline:2px solid var(--need);outline-offset:1px}
+.row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between}header input{width:auto}
+.big{font-size:2.6rem;font-weight:700;line-height:1.1}
+#bar{display:flex;height:2.2rem;border-radius:6px;overflow:hidden;margin:.8rem 0 .4rem;background:repeating-linear-gradient(45deg,var(--line) 0 6px,transparent 6px 12px)}
+#bar i{display:block;border-right:2px solid var(--card)}
+.cat{display:grid;grid-template-columns:1fr 6.5rem 6rem 2.4rem;gap:.4rem;margin-top:.7rem}
+.cat select{grid-column:1}.cat .left{grid-column:2/5;align-self:center;text-align:right}
+.exp{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.4rem}
+li{display:flex;justify-content:space-between;gap:.5rem;align-items:center;padding:.35rem 0;border-top:1px solid var(--line)}ul{list-style:none;padding:0;margin:.7rem 0 0}
+.mute{color:var(--mute)}.bad{color:var(--bad)}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.35rem .5rem;border-bottom:1px solid var(--line)}
+</style>
+</head>
+<body>
+<main>
+<header class="row"><h1>Monthly budget</h1><input type="month" id="month" aria-label="Month"></header>
+<p class="mute" id="status" role="status">Loading your budget…</p>
+<fieldset id="app" disabled>
+<section>
+<label>Income this month (₹)<input id="income" inputmode="decimal" placeholder="e.g. 8000 + 2000"></label>
+<p style="margin:.8rem 0 0"><span class="big" id="free">₹0</span> <span id="freeText">left to assign</span></p>
+<div id="bar" aria-hidden="true"></div>
+<div class="row mute" id="legend"></div>
+<p id="daily"></p>
+</section>
+<section>
+<h2>Plan and assign</h2>
+<div class="row"><button id="split">Split income 50/30/20</button><button id="copy">Copy last month’s plan</button><button id="undo" hidden>Undo</button></div>
+<div id="cats"></div>
+<p><button id="addCat">Add category</button></p>
+</section>
+<section>
+<h2>Log an expense</h2>
+<form id="expForm" class="exp">
+<input id="amt" inputmode="decimal" placeholder="Amount ₹" aria-label="Amount" required>
+<select id="expCat" aria-label="Category"></select>
+<input id="note" placeholder="Note" aria-label="Note">
+<input id="date" type="date" aria-label="Date" required>
+<button class="main">Add expense</button>
+</form>
+<ul id="log"></ul>
+</section>
+<section>
+<h2>Savings goal calculator</h2>
+<div class="exp">
+<label>Goal (₹)<input id="goal" inputmode="decimal"></label>
+<label>Already saved (₹)<input id="have" inputmode="decimal"></label>
+<label>Months to reach it<input id="months" type="number" min="1" value="6"></label>
+</div>
+<p id="goalOut" class="mute">Enter a goal to see the monthly amount.</p>
+</section>
+</fieldset>
+<section><h2>All your data</h2>
+<div class="scroll"><table id="allMonths"></table></div>
+<h2 style="margin-top:1rem">Every expense</h2>
+<div class="scroll"><table id="allExp"></table></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const inr=n=>(n<0?'−':'')+'₹'+Math.abs(Math.round(n)).toLocaleString('en-IN');
+const TYPES={need:'Needs',want:'Wants',save:'Savings'},SHARE={need:.5,want:.3,save:.2};
+const uid=()=>Math.random().toString(36).slice(2,9);
+// Allows sums such as 1200+350*2
+function calc(s){s=String(s).replace(/[,\s₹]/g,'');if(!/^\d*\.?\d+([+\-*\/]\d*\.?\d+)*$/.test(s))return 0;
+ const v=s.match(/[+\-]?[^+\-]+/g).reduce((sum,t)=>{const p=t.replace(/^[+\-]/,'').split(/([*\/])/);let x=+p[0];for(let i=1;i<p.length;i+=2)x=p[i]==='*'?x*p[i+1]:x/p[i+1];return sum+(t[0]==='-'?-x:x)},0);
+ return isFinite(v)&&v>0?Math.round(v*100)/100:0}
+const blank=()=>({income:0,cats:[['Rent / hostel','need'],['Food','need'],['Travel','need'],['Phone and internet','need'],['Fun','want'],['Shopping','want'],['Savings','save']].map(([name,type])=>({id:uid(),name,type,plan:0})),spend:[]});
+let data=blank(),month,canSave=false,before=null,queue=Promise.resolve(),seq=0;
+const now=new Date(),today=new Date(now-now.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+async function api(url,opt){const r=await fetch(url,{signal:AbortSignal.timeout(10000),...opt});if(!r.ok)throw Error(r.status);return r.json()}
+const read=m=>api('/api/months/'+m);
+function save(){if(!canSave)return;const m=month,body=JSON.stringify(data);
+ queue=queue.then(async()=>{await api('/api/months/'+m,{method:'PUT',headers:{'Content-Type':'application/json'},body});$('status').textContent='Saved to the database.';await showAll()}).catch(()=>{$('status').textContent='Could not save. Check that app.py is still running, then edit again.'})}
+async function load(){const n=++seq,m=$('month').value;$('app').disabled=true;canSave=false;before=null;$('undo').hidden=true;$('status').textContent='Loading your budget…';
+ try{await queue;const d=await read(m);if(n!==seq)return;month=m;data=d||blank();canSave=true;$('status').textContent='Connected to the database.'}
+ catch(e){if(n!==seq)return;month=m;data=blank();$('status').textContent='Cannot reach the database, so changes will not be saved. Run app.py and reload.'}
+ $('date').value=today.startsWith(m)?today:m+'-01';$('date').min=m+'-01';$('date').max=m+'-'+new Date(m.slice(0,4),m.slice(5),0).getDate();$('app').disabled=false;render()}
+function table(id,head,list){$(id).textContent='';$(id).append(el('tr',{},...head.map(h=>el('th',{textContent:h}))),...list.map(r=>el('tr',{},...r.map(v=>el('td',{textContent:v})))))}
+async function showAll(){try{const a=await api('/api/all');
+ table('allMonths',['Month','Income','Planned','Spent','Balance'],a.months.map(m=>[m.month,inr(m.income),inr(m.planned),inr(m.spent),inr(m.income-m.spent)]));
+ table('allExp',['Date','Category','Note','Amount'],a.expenses.map(e=>[e.date,e.category||'Other',e.note,inr(e.amt)]))}catch(e){}}
+function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+function render(){
+ $('income').value=data.income||'';$('cats').textContent='';$('expCat').textContent='';
+ data.cats.forEach(c=>{
+  const name=el('input',{value:c.name,ariaLabel:'Category name',onchange:()=>{c.name=name.value.trim()||'Untitled';render();save()}});
+  const plan=el('input',{value:c.plan||'',placeholder:'₹ plan',inputMode:'decimal',ariaLabel:'Amount for '+c.name,onchange:()=>{c.plan=calc(plan.value);plan.value=c.plan||'';totals();save()}});
+  const type=el('select',{ariaLabel:'Type of '+c.name,onchange:()=>{c.type=type.value;totals();save()}},...Object.entries(TYPES).map(([v,t])=>new Option(t,v)));type.value=c.type;
+  const del=el('button',{textContent:'×',ariaLabel:'Remove '+c.name,onclick:()=>{if(data.spend.some(s=>s.cat===c.id)){$('status').textContent='Delete the expenses in '+c.name+' before removing it.';return}data.cats=data.cats.filter(x=>x!==c);render();save()}});
+  const spent=el('span',{className:'mute'});spent.dataset.spent=c.id;const left=el('span',{className:'left'});left.dataset.left=c.id;
+  $('cats').append(el('div',{className:'cat'},name,plan,spent,del,type,left));
+  $('expCat').append(new Option(c.name,c.id))});
+ $('log').textContent='';
+ [...data.spend].sort((a,b)=>b.date.localeCompare(a.date)).forEach(s=>{const c=data.cats.find(x=>x.id===s.cat);
+  $('log').append(el('li',{},el('span',{textContent:s.date.slice(8)+'/'+s.date.slice(5,7)+'  '+(c?c.name:'Other')+(s.note?', '+s.note:'')}),el('span',{className:'row'},el('b',{textContent:inr(s.amt)}),el('button',{type:'button',textContent:'Delete',onclick:()=>{data.spend=data.spend.filter(x=>x!==s);render();save()}}))))});
+ if(!data.spend.length)$('log').append(el('li',{className:'mute',textContent:'No expenses yet. Add your first one above.'}));
+ totals()}
+function totals(){
+ let planned=0,spent=0,saveLeft=0;const by={need:0,want:0,save:0};
+ data.cats.forEach(c=>{const s=data.spend.filter(x=>x.cat===c.id).reduce((a,x)=>a+x.amt,0);planned+=c.plan;spent+=s;by[c.type]+=c.plan;if(c.type==='save')saveLeft+=Math.max(c.plan-s,0);
+  document.querySelector(`[data-spent="${c.id}"]`).textContent='spent '+inr(s);
+  const l=document.querySelector(`[data-left="${c.id}"]`);l.textContent=c.plan-s<0?'over by '+inr(s-c.plan):inr(c.plan-s)+' left';l.className='left'+(c.plan-s<0?' bad':'')});
+ const free=data.income-planned;$('free').textContent=inr(Math.abs(free));$('free').className='big'+(free<0?' bad':'');$('freeText').textContent=free<0?'assigned beyond your income':'left to assign';
+ const base=Math.max(data.income,planned)||1;$('bar').textContent='';$('legend').textContent='';
+ for(const k in TYPES){const seg=el('i');seg.style.cssText=`width:${by[k]/base*100}%;background:var(--${k})`;$('bar').append(seg);const t=el('span',{textContent:'■ '+TYPES[k]+' '+inr(by[k])});t.style.color=`var(--${k})`;$('legend').append(t)}
+ const days=+$('date').max.slice(8),cur=today.slice(0,7),rem=month<cur?0:month>cur?days:days-now.getDate()+1,avail=data.income-spent-saveLeft;
+ $('daily').textContent='Spent '+inr(spent)+'. '+(rem?(avail>0?'You can spend about '+inr(Math.floor(avail/rem))+' a day for '+rem+' days and keep your savings.':'Nothing is left to spend without using savings.'):'This month is over; '+inr(data.income-spent)+' was not spent.')}
+function remember(){before=JSON.stringify(data.cats);$('undo').hidden=false}
+$('income').onchange=()=>{data.income=calc($('income').value);$('income').value=data.income||'';totals();save()};
+$('split').onclick=()=>{if(!data.income){$('status').textContent='Enter your income first.';return}remember();
+ for(const k in SHARE){const list=data.cats.filter(c=>c.type===k),pot=Math.floor(data.income*SHARE[k]);list.forEach((c,i)=>c.plan=Math.floor(pot/list.length)+(i?0:pot%list.length))}render();save()};
+$('copy').onclick=async()=>{const [y,m]=month.split('-').map(Number),prev=m>1?y+'-'+String(m-1).padStart(2,'0'):(y-1)+'-12',at=month;
+ try{const p=await read(prev);if(at!==month)return;if(!p){$('status').textContent='There is no saved plan for last month.';return}remember();
+  // keep categories that already hold expenses this month
+  const kept=data.cats.filter(c=>data.spend.some(s=>s.cat===c.id)&&!p.cats.some(x=>x.id===c.id));data.cats=p.cats.concat(kept);data.income=data.income||p.income;render();save()}
+ catch(e){$('status').textContent='Last month could not be read. Try again.'}};
+$('undo').onclick=()=>{const old=JSON.parse(before),added=data.cats.filter(c=>data.spend.some(s=>s.cat===c.id)&&!old.some(x=>x.id===c.id));data.cats=old.concat(added);$('undo').hidden=true;render();save()};
+$('addCat').onclick=()=>{data.cats.push({id:uid(),name:'New category',type:'want',plan:0});render();save()};
+$('expForm').onsubmit=e=>{e.preventDefault();const amt=calc($('amt').value);if(!amt||!$('expCat').value){$('status').textContent='Enter an amount above zero and pick a category.';return}
+ const cat=$('expCat').value;data.spend.push({id:uid(),amt,cat,note:$('note').value.trim(),date:$('date').value});$('amt').value=$('note').value='';render();$('expCat').value=cat;save()};
+['goal','have','months'].forEach(id=>$(id).oninput=()=>{const g=calc($('goal').value),h=calc($('have').value),n=Math.max(1,Math.floor(+$('months').value)||1);
+ $('goalOut').textContent=!g?'Enter a goal to see the monthly amount.':g<=h?'You have already reached this goal.':'Set aside '+inr(Math.ceil((g-h)/n))+' a month for '+n+' months.'});
+$('month').value=today.slice(0,7);
+$('month').onchange=()=>{if($('month').value)load()};
+load();showAll();
+</script>
+</body>
+</html>
